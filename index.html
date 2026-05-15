@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Blood Donor Finder & Emergency Alert</title>
+<style>
+  /* ----- Full-screen animated background ----- */
+  html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;color:#fff;overflow-y:auto}
+  body::before{
+    content:"";
+    position:fixed;inset:0;
+    background: linear-gradient(120deg,#3a0000 0%, #7a0000 30%, #b30000 60%, #ff4d4d 100%);
+    z-index:-3;
+    background-size:400% 400%;
+    animation:bgAnim 12s ease infinite;
+    filter: saturate(1.05) contrast(1.02);
+  }
+  @keyframes bgAnim {0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}
+
+  /* subtle vignette */
+  body::after{
+    content:""; position:fixed; inset:0; z-index:-2;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.35) 100%);
+  }
+
+  /* Page container - make sides feel filled */
+  .page {
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+    padding:28px;
+    box-sizing:border-box;
+  }
+
+  /* header */
+  header{width:100%;max-width:1200px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  h1{margin:0;font-size:32px;text-shadow:0 0 12px rgba(255,150,150,0.25);letter-spacing:0.6px}
+  .subtitle{color:#ffecec;opacity:0.95;margin:0;font-size:15px}
+
+  /* top controls row */
+  .top-controls{width:100%;max-width:1200px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px}
+  .stats{font-weight:700;font-size:15px}
+  .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+  /* main area */
+  .main{
+    width:100%;
+    max-width:1200px;
+    display:grid;
+    grid-template-columns: 1fr 420px 1fr; /* side panels + center column */
+    gap:20px;
+    align-items:start;
+  }
+
+  /* side decorative panels - fill sides so not empty */
+  .side {
+    border-radius:12px;
+    height:560px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+    box-shadow:0 6px 30px rgba(0,0,0,0.45);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:18px;
+  }
+  .side .note {color:#ffdede;text-align:center;line-height:1.4;font-size:14px}
+
+  /* center stack containing two glass cards */
+  .center {
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    align-items:stretch;
+  }
+
+  .card{
+    background: rgba(255,255,255,0.08);
+    border-radius:14px;
+    padding:18px;
+    backdrop-filter: blur(8px) saturate(1.05);
+    border:1px solid rgba(255,255,255,0.12);
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+  }
+
+  .card h2{margin:0 0 8px 0;font-size:18px;color:#fff}
+  input, select, button {font-size:14px}
+  .field {display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  input[type="text"], input[type="tel"], textarea {
+    padding:10px;border-radius:8px;border:none;outline:none;
+    box-shadow: inset 0 1px 4px rgba(0,0,0,0.15);
+  }
+  .row{display:flex;gap:8px}
+  .row .half{flex:1}
+
+  /* list box */
+  ul#result{list-style:none;padding:0;margin:8px 0;max-height:220px;overflow:auto}
+  ul#result li{background:#fff;padding:10px;border-radius:8px;color:#000;margin-bottom:8px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .donor-left{display:flex;gap:10px;align-items:center}
+  .badge{padding:6px 8px;border-radius:6px;font-weight:700}
+
+  .rare.flash {animation:flashRed 1s infinite}
+  @keyframes flashRed{0%{background:#ffe5e5}50%{background:#ffb3b3}100%{background:#ffe5e5}}
+
+  /* buttons */
+  button {
+    padding:10px 12px;border-radius:8px;border:none;cursor:pointer;
+    background:#c80000;color:#fff;font-weight:700;
+    box-shadow:0 6px 18px rgba(200,0,0,0.18);
+  }
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.12);color:#fff}
+  button.small{padding:8px 10px;font-size:13px}
+
+  /* utility row */
+  .utils{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+  /* instructions full-width */
+  .instructions {
+    width:100%;
+    max-width:1200px;
+    margin-top:18px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03));
+    padding:22px;border-radius:12px;
+    border:1px solid rgba(255,255,255,0.08);
+    box-shadow:0 8px 28px rgba(0,0,0,0.35);
+  }
+  .instructions h3{margin:0 0 10px 0}
+  .instructions p, .instructions li{color:#fff;font-size:15px;line-height:1.6}
+
+  /* responsive */
+  @media (max-width:980px){
+    .main{grid-template-columns:1fr; padding:0 10px}
+    .side{height:180px}
+  }
+
+  /* file input hidden style */
+  input[type=file]{display:none}
+  .fileLabel{display:inline-block;padding:8px 10px;border-radius:8px;background:#222;color:#fff;cursor:pointer;border:1px solid rgba(255,255,255,0.06)}
+</style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>🩸 Blood Donor Finder & Emergency Alert</h1>
+      <p class="subtitle">Register donors, search by blood group/city, export/import lists, and send urgent WhatsApp alerts.</p>
+    </header>
+
+    <div class="top-controls" style="width:100%;max-width:1200px;">
+      <div class="stats">📊 Total Donors: <strong id="totalDonors">0</strong></div>
+      <div class="top-actions">
+        <button id="exportCsvBtn" class="small">⬇ Export CSV</button>
+        <label class="fileLabel" title="Import CSV"><input id="importCsv" type="file" accept=".csv" /> ⬆ Import CSV</label>
+        <label class="fileLabel" title="Restore JSON"><input id="importJson" type="file" accept=".json" /> ⬆ Restore JSON</label>
+        <button id="downloadJson" class="small ghost">💾 Download JSON</button>
+        <button id="clearAllBtn" class="small" style="background:#222">🗑 Clear All</button>
+      </div>
+    </div>
+
+    <main class="main">
+      <aside class="side">
+        <div class="note">
+          <strong>Quick Tips</strong><br>
+          - Use partial group names (e.g., type "A" to match A+, A-) <br>
+          - Export before clearing data
+        </div>
+      </aside>
+
+      <div class="center">
+        <!-- Register Card -->
+        <section class="card" aria-label="Register donor">
+          <h2>➕ Register Donor</h2>
+          <div class="field">
+            <input id="name" type="text" placeholder="Full name" />
+            <div class="row">
+              <input id="bloodgroup" type="text" placeholder="Blood group (A+, O-, B+...)" />
+              <input id="phone" type="tel" placeholder="Phone (country code optional)" />
+            </div>
+            <input id="city" type="text" placeholder="City" />
+            <div class="utils">
+              <button id="saveBtn">Save Donor</button>
+              <button id="backupJson" class="ghost small">Export single JSON</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Search & Send Card -->
+        <section class="card" aria-label="Search donors">
+          <h2>🔎 Search & Alert</h2>
+          <div class="field">
+            <div class="row">
+              <input id="searchGroup" type="text" placeholder="Blood group (A+, A, O-, ...)" />
+              <input id="searchCity" type="text" placeholder="City (optional)" />
+            </div>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+              <button id="searchBtn" class="small ghost">Search</button>
+              <label style="color:#fff;font-size:13px;margin-left:6px"><input id="selectAllCb" type="checkbox" /> Select All</label>
+            </div>
+
+            <ul id="result"></ul>
+
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="sendAlertBtn">🚨 Send WhatsApp Alerts</button>
+              <button id="exportSelected" class="ghost small">Export Selected CSV</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <aside class="side">
+        <div class="note">
+          <strong>Info</strong><br>
+          - Rare groups (O-, AB-) flash red<br>
+          - WhatsApp open requires valid phone (include country code for non-local numbers)
+        </div>
+      </aside>
+    </main>
+
+    <!-- Instructions wide area -->
+    <section class="instructions" role="region" aria-label="Instructions">
+      <h3>📘 How to Use</h3>
+      <ol>
+        <li><strong>Register:</strong> Fill "Full name", "Blood group", "Phone", "City" then click <em>Save Donor</em>. Data stored locally in your browser.</li>
+        <li><strong>Search:</strong> Enter blood group (partial allowed) and optional city, then click <em>Search</em>. Matching donors show below with checkboxes.</li>
+        <li><strong>Select:</strong> Use the <em>Select All</em> checkbox to toggle all results, or pick manually.</li>
+        <li><strong>Alert:</strong> Click <em>Send WhatsApp Alerts</em> to open WhatsApp for each selected donor with a prefilled emergency message.</li>
+        <li><strong>Export/Import:</strong> Use <em>Export CSV</em> to save a copy or <em>Import CSV</em> to load donors. You can also download JSON backup and restore it later.</li>
+        <li><strong>Clear:</strong> Click <em>Clear All</em> to remove all donors (confirm required). Always export first if you want to keep a copy.</li>
+      </ol>
+      <p style="margin-top:8px;color:#ffdede"><strong>Security & Privacy:</strong> Data is stored only in your browser (localStorage) and is not transmitted anywhere unless you export or open WhatsApp manually.</p>
+    </section>
+  </div>
+
+<script>
+/* ---------- Utilities ---------- */
+const SELECTORS = {
+  totalDonors:'#totalDonors', result:'#result',
+  saveBtn:'#saveBtn', searchBtn:'#searchBtn', sendAlertBtn:'#sendAlertBtn',
+  clearAllBtn:'#clearAllBtn', exportCsvBtn:'#exportCsvBtn', importCsv:'#importCsv',
+  downloadJson:'#downloadJson', importJson:'#importJson', backupJson:'#backupJson',
+  exportSelected:'#exportSelected', selectAllCb:'#selectAllCb', searchGroup:'#searchGroup', searchCity:'#searchCity',
+};
+
+function readDonors(){ return JSON.parse(localStorage.getItem('donors')||'[]') }
+function writeDonors(arr){ localStorage.setItem('donors', JSON.stringify(arr)); updateStats(); }
+
+function updateStats(){
+  document.querySelector(SELECTORS.totalDonors).innerText = readDonors().length;
+}
+
+/* ---------- Register donor ---------- */
+document.querySelector(SELECTORS.saveBtn).addEventListener('click', ()=>{
+  const name = document.getElementById('name').value.trim();
+  const blood = document.getElementById('bloodgroup').value.trim().toUpperCase();
+  const phone = document.getElementById('phone').value.trim();
+  const city = document.getElementById('city').value.trim().toLowerCase();
+  if(!name||!blood||!phone||!city){ alert('Please fill all fields'); return; }
+  const d = {name,blood,phone,city};
+  const arr = readDonors(); arr.push(d); writeDonors(arr);
+  alert('Donor saved ✅');
+  // clear form
+  document.getElementById('name').value=''; document.getElementById('bloodgroup').value=''; document.getElementById('phone').value=''; document.getElementById('city').value='';
+  renderResults(arr); // refresh view
+});
+
+/* ---------- Search ---------- */
+function smartFilter(d, bloodQ, cityQ){
+  // if bloodQ empty -> treat as match none (force group required)
+  if(!bloodQ) return false;
+  const bMatch = d.blood.toUpperCase().includes(bloodQ.toUpperCase());
+  const cMatch = !cityQ || d.city.toLowerCase().includes(cityQ.toLowerCase());
+  return bMatch && cMatch;
+}
+
+function renderResults(list){
+  const container = document.querySelector(SELECTORS.result);
+  container.innerHTML='';
+  if(!list || list.length===0){ container.innerHTML='<p style="color:#ffdede">No donors found</p>'; return; }
+  list.forEach((d, idx)=>{
+    const li = document.createElement('li');
+    const left = document.createElement('div'); left.className='donor-left';
+    const checkbox = document.createElement('input'); checkbox.type='checkbox'; checkbox.className='chk'; checkbox.value=d.phone;
+    const info = document.createElement('div'); info.innerHTML=`<strong>${escapeHtml(d.name)}</strong> <span style="opacity:0.8">| ${escapeHtml(d.blood)} | ${escapeHtml(d.city)}</span>`;
+    left.appendChild(checkbox); left.appendChild(info);
+    // buttons
+    const right = document.createElement('div');
+    right.style.display='flex'; right.style.gap='8px'; right.style.alignItems='center';
+    const callBtn = document.createElement('button'); callBtn.className='small ghost'; callBtn.textContent='Call';
+    callBtn.onclick = ()=> { window.open(`tel:${d.phone}`,'_self'); };
+    const waBtn = document.createElement('button'); waBtn.className='small'; waBtn.textContent='WA';
+    waBtn.onclick = ()=> {
+      const msg = encodeURIComponent(`🚨 Emergency: Blood needed for group ${d.blood}. Please respond if available.`);
+      window.open(`https://wa.me/${d.phone}?text=${msg}`, '_blank');
+    };
+    right.appendChild(callBtn); right.appendChild(waBtn);
+    // rare highlight
+    if(d.blood === 'O-' || d.blood === 'AB-'){
+      const badge = document.createElement('span'); badge.className='badge rare flash'; badge.textContent='URGENT';
+      badge.style.background='#ffbdbd'; badge.style.color='#900';
+      right.appendChild(badge);
+    }
+    li.appendChild(left); li.appendChild(right);
+    container.appendChild(li);
+  });
+}
+
+/* escape helper */
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+/* search button */
+document.querySelector(SELECTORS.searchBtn).addEventListener('click', ()=>{
+  const bloodQ = document.querySelector(SELECTORS.searchGroup).value.trim();
+  const cityQ = document.querySelector(SELECTORS.searchCity).value.trim();
+  const all = readDonors();
+  const filtered = all.filter(d => smartFilter(d,bloodQ,cityQ));
+  renderResults(filtered);
+});
+
+/* also support Enter key on search fields */
+document.querySelector(SELECTORS.searchGroup).addEventListener('keydown', e=>{ if(e.key==='Enter') document.querySelector(SELECTORS.searchBtn).click(); });
+document.querySelector(SELECTORS.searchCity).addEventListener('keydown', e=>{ if(e.key==='Enter') document.querySelector(SELECTORS.searchBtn).click(); });
+
+/* Select All checkbox handling */
+document.querySelector(SELECTORS.selectAllCb).addEventListener('change', (e)=>{
+  const checked = e.target.checked;
+  document.querySelectorAll('#result .chk').forEach(cb=>cb.checked = checked);
+});
+
+/* ---------- Send WhatsApp alerts to selected ---------- */
+document.querySelector(SELECTORS.sendAlertBtn).addEventListener('click', ()=>{
+  const selected = Array.from(document.querySelectorAll('#result .chk')).filter(c=>c.checked).map(c=>c.value);
+  if(!selected.length){ alert('Select at least one donor'); return; }
+  const msg = encodeURIComponent('🚨 Emergency Blood Requirement!\nPlease respond if you can donate. 🩸');
+  selected.forEach(phone=>{
+    window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
+  });
+  alert('WhatsApp windows opened for selected donors.');
+});
+
+/* ---------- Clear all donors ---------- */
+document.querySelector(SELECTORS.clearAllBtn).addEventListener('click', ()=>{
+  if(confirm('Delete ALL donors from this browser? This cannot be undone.')){ localStorage.removeItem('donors'); updateStats(); document.querySelector(SELECTORS.result).innerHTML=''; alert('All donors removed'); }
+});
+
+/* ---------- Export CSV (all) ---------- */
+document.querySelector(SELECTORS.exportCsvBtn).addEventListener('click', ()=>{
+  const arr = readDonors();
+  if(!arr.length){ alert('No donors to export'); return; }
+  const csv = toCsv(arr);
+  downloadFile(csv, 'donors_export.csv', 'text/csv');
+});
+
+/* Export selected CSV */
+document.querySelector(SELECTORS.exportSelected).addEventListener('click', ()=>{
+  const selectedElems = Array.from(document.querySelectorAll('#result .chk')).filter(c=>c.checked);
+  if(!selectedElems.length){ alert('Select donors to export'); return; }
+  const phones = selectedElems.map(c=>c.value);
+  const all = readDonors();
+  const subset = all.filter(d=>phones.includes(d.phone));
+  const csv = toCsv(subset);
+  downloadFile(csv, 'donors_selected.csv','text/csv');
+});
+
+/* ---------- Import CSV ---------- */
+document.getElementById('importCsv').addEventListener('change', function(e){
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try{
+      const text = ev.target.result;
+      const parsed = parseCsv(text); // array of objects expected: name,blood,city,phone
+      if(!parsed.length){ alert('No records found in CSV'); return; }
+      const existing = readDonors();
+      const combined = existing.concat(parsed);
+      writeDonors(combined);
+      alert(`Imported ${parsed.length} donors`);
+      renderResults(combined);
+    }catch(err){ alert('Failed to parse CSV: '+err.message); }
+  };
+  reader.readAsText(f);
+  e.target.value=''; // reset input
+});
+
+/* ---------- JSON backup/restore ---------- */
+document.getElementById('downloadJson').addEventListener('click', ()=>{
+  const arr = readDonors();
+  downloadFile(JSON.stringify(arr, null, 2), 'donors_backup.json', 'application/json');
+});
+
+document.getElementById('importJson').addEventListener('change', function(e){
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try{
+      const data = JSON.parse(ev.target.result);
+      if(!Array.isArray(data)) throw new Error('JSON must be an array of donor objects');
+      writeDonors(data);
+      alert('JSON restored. ' + data.length + ' donors loaded.');
+      renderResults(data);
+    }catch(err){ alert('Invalid JSON file: '+err.message); }
+  };
+  reader.readAsText(f);
+  e.target.value='';
+});
+
+/* quick single-donor JSON download */
+document.getElementById('backupJson').addEventListener('click', ()=>{
+  const name = document.getElementById('name').value.trim();
+  const blood = document.getElementById('bloodgroup').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const city = document.getElementById('city').value.trim();
+  if(!name || !blood || !phone || !city){ alert('Fill all fields first to export single donor'); return; }
+  downloadFile(JSON.stringify([{name,blood,phone,city}], null, 2), 'donor.json','application/json');
+});
+
+/* ---------- Helper: CSV -> array of objects ---------- */
+function parseCsv(text){
+  // tolerant parser: header optional. Accept columns: name,blood,city,phone (any order)
+  const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length);
+  if(!lines.length) return [];
+  const firstCells = lines[0].split(',').map(s=>s.trim().toLowerCase());
+  let startAt = 0;
+  let keys = [];
+  // check if header contains 'name' or 'blood'
+  if(firstCells.some(c=>/(name|blood|city|phone)/i.test(c))){
+    keys = firstCells.map(c=>c.replace(/"/g,'').trim());
+    startAt = 1;
+  } else {
+    // no header; assume order name,blood,city,phone
+    keys = ['name','blood','city','phone'];
+  }
+  const out = [];
+  for(let i=startAt;i<lines.length;i++){
+    const row = splitCsvLine(lines[i]);
+    if(row.length < 4) continue;
+    const obj = {};
+    for(let k=0;k<keys.length && k<row.length;k++){
+      obj[keys[k]] = row[k].replace(/^"|"$/g,'').trim();
+    }
+    // Normalize
+    if(!obj.name || !obj.blood || !obj.phone || !obj.city) continue;
+    obj.blood = obj.blood.toUpperCase();
+    obj.city = obj.city.toLowerCase();
+    out.push({name: obj.name, blood: obj.blood, city: obj.city, phone: obj.phone});
+  }
+  return out;
+}
+
+function splitCsvLine(line){
+  // naive CSV splitter that handles simple quoted fields
+  const res=[]; let cur=''; let inQuote=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(ch==='\"'){ inQuote = !inQuote; cur += ch; continue; }
+    if(ch===',' && !inQuote){ res.push(cur.replace(/^"|"$/g,'').trim()); cur=''; continue; }
+    cur += ch;
+  }
+  if(cur.length) res.push(cur.replace(/^"|"$/g,'').trim());
+  return res;
+}
+
+/* ---------- CSV generation ---------- */
+function toCsv(arr){
+  const header = ['name','blood','city','phone'];
+  const rows = arr.map(d => header.map(h => `"${(d[h]||'').toString().replace(/"/g,'""')}"`).join(','));
+  return header.join(',') + '\n' + rows.join('\n');
+}
+
+/* file download helper */
+function downloadFile(content, filename, mime){
+  const blob = new Blob([content], {type: mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 5000);
+}
+
+/* ---------- Import on page load: show current donors if any ---------- */
+updateStats();
+renderResults(readDonors());
+
+/* ---------- Utility: Export selected when clicking 'Export CSV' inside center (event delegation) ---------- */
+/* (already handled above as exportSelected) */
+
+/* ---------- Minor UX: when checking result checkboxes, update Select All box state ---------- */
+document.addEventListener('change', (e)=>{
+  if(e.target && e.target.classList && e.target.classList.contains('chk')){
+    const all = Array.from(document.querySelectorAll('#result .chk'));
+    if(all.length){
+      const checked = all.filter(c=>c.checked).length;
+      document.getElementById('selectAllCb').checked = (checked === all.length);
+    }
+  }
+});
+
+/* ---------- Optional: auto-search while typing after small delay ---------- */
+let searchTimer=null;
+document.getElementById('searchGroup').addEventListener('input', ()=>{
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(()=>{ document.querySelector(SELECTORS.searchBtn).click(); }, 500);
+});
+document.getElementById('searchCity').addEventListener('input', ()=>{
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(()=>{ document.querySelector(SELECTORS.searchBtn).click(); }, 500);
+});
+
+</script>
+</body>
+</html>
